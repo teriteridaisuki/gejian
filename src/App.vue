@@ -2,7 +2,7 @@
 import {computed,ref,watch,nextTick,onMounted} from 'vue'
 import {BookOpen,Heart,Search,Plus,FolderOpen,Settings2,Maximize2,Minimize2,ChevronLeft,Check,X,Pencil,Download,Trash2,Archive,Upload,RefreshCw,Music2,Ellipsis,ChevronDown,Menu} from 'lucide-vue-next'
 import {parse,encode,checkBackup,type Song} from './lyrics'
-import {seeds} from './samples'
+import {upgradeLibrary} from './samples'
 import {save,load,download} from './storage'
 import Verse from './Verse.vue'
 import {indexSong,findSong,normalize} from './search'
@@ -30,7 +30,7 @@ function readPrefs(p:any){
  if(!p||!Number.isInteger(p.theme)||!themes[p.theme]||!Array.isArray(p.on)||p.on.length!==4||p.on.some((v:any)=>typeof v!=='boolean')||typeof p.space!=='boolean'||!Number.isInteger(p.size)||p.size< -3||p.size>10||!Number.isInteger(p.gap)||p.gap< -4||p.gap>22)throw Error('阅读设置格式错误')
  return {theme:p.theme,on:p.on,space:p.space,size:p.size,gap:p.gap}
 }
-const snapshot=()=>JSON.stringify({version:1,songs:songs.value,settings:prefs.value,current:id.value})
+const snapshot=()=>JSON.stringify({version:1,catalogVersion:1,songs:songs.value,settings:prefs.value,current:id.value})
 let queue=Promise.resolve()
 function persist(){
  if(!ready.value)return
@@ -42,11 +42,15 @@ function persist(){
 onMounted(async()=>{
  try{
  const raw=await load()
- if(raw){const b=checkBackup(raw);songs.value=b.songs;prefs.value=readPrefs(b.settings);id.value=JSON.parse(raw).current}
- else songs.value=seeds
+ const stored=raw?JSON.parse(raw):null
+ const upgrade=!stored?.catalogVersion
+ const b=raw?checkBackup(raw):null
+ const existing=b?.songs??[]
+ songs.value=upgrade?await upgradeLibrary(existing):existing
+ if(b){prefs.value=readPrefs(b.settings);id.value=stored.current}
  if(!current.value)id.value=songs.value[0]?.id||''
  ready.value=true
- if(!raw)await persist()
+ if(upgrade)await persist()
  }catch{failure.value='本机曲库无法读取，请检查浏览器存储权限后刷新'}
 })
 watch(prefs,()=>{
@@ -106,8 +110,13 @@ async function scan(pick=false){
  const raw=await (await f.getFile()).text(),d=parse(raw);d.title ||= f.name.slice(0,-4)
  const key='disk:'+encodeURIComponent(folder.name)+'/'+encodeURIComponent(f.name)
  const old=songs.value.find(x=>x.id===key)
+ const same=!old?songs.value.find(x=>!x.id.startsWith('disk:')&&x.txt.trim()===encode(d)):undefined
  if(old&&!handles.has(key)&&old.txt!==encode(d)&&!confirm(f.name+' 与本机副本不同。要用磁盘版本替换副本吗？'))continue
- replace({id:key,txt:encode(d),fav:old?.fav||false})
+ if(same){
+  if(id.value===same.id)id.value=key
+  songs.value=songs.value.filter(x=>x.id!==same.id)
+ }
+ replace({id:key,txt:encode(d),fav:old?.fav??same?.fav??false})
  handles.set(key,{file:f,raw});seen.add(key);count++
  }catch(e){errors.push(f.name+' '+String(e))}
  }

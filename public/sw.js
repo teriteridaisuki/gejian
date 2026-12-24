@@ -1,4 +1,4 @@
-const cacheName='gejian-v2-search'
+const cacheName='gejian-v3-library'
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const c=await caches.open(cacheName)
  const res=await fetch('/',{cache:'reload'})
