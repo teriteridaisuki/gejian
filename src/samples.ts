@@ -1,12 +1,4 @@
-import calc from './catalog/calc.txt?raw'
-import bokura from './catalog/bokura.txt?raw'
 import {encode,parse,type Song} from './lyrics'
-
-export const seeds:Song[]=[
- {id:'library-calc-kano',txt:encode(parse(calc)),fav:false},
- {id:'library-bokura-john',txt:encode(parse(bokura)),fav:false}
-]
-
 // Match full original samples only. A user edit, even under the same name, survives.
 const originals=new Map([
  ['窓辺の朝','675af26bad77deedafccb2edd25b692ecf193404375e970652ff396bfca4ceaa'],
@@ -22,11 +14,5 @@ async function isOriginal(song:Song){
 export async function upgradeLibrary(existing:Song[]){
  const remove=await Promise.all(existing.map(isOriginal))
  const kept=existing.filter((_,i)=>!remove[i])
- const docs=kept.map(s=>parse(s.txt))
- const additions=seeds.filter(seed=>{
-  const d=parse(seed.txt)
-  return !kept.some((s,i)=>s.id===seed.id||s.txt.trim()===seed.txt||
-   (docs[i].title===d.title&&docs[i].artist.split('·')[0].trim()===d.artist.split('·')[0].trim()))
- })
- return [...additions,...kept]
+ return kept
 }

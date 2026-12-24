@@ -92,3 +92,30 @@ aside{display:none}.drawer aside{display:flex;position:fixed;inset:0 auto 0 0;wi
 .search input{padding-right:0}
 .songname .snippet{color:var(--accent);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .line.hit{background:color-mix(in srgb,var(--tint) 66%,transparent);box-shadow:inset 3px 0 var(--accent)}
+.shelf{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.shelf .nav{width:100%;padding-block:10px}
+.shelf .caption{margin:12px 0 3px 12px}
+.shelf .sectionTitle{min-height:34px;border-top:1px solid var(--line);margin-left:0;padding:9px 0 0 12px;letter-spacing:1px}
+.sectionTitle span,.groupRow span,.crumb,.tagText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb{max-width:45%}
+.groupRow{display:flex;align-items:center;border-radius:9px}
+.groupRow button:first-child{flex:1;gap:12px;padding:8px 0 8px 14px}
+.groupRow button:last-child{padding:9px 10px;color:var(--sub)}
+.groupRow svg{width:17px}
+.filters,.entry{display:flex;align-items:center;gap:6px;margin:10px 0}
+.filters select{min-width:0;flex:1;background:var(--paper);color:var(--sub);font:13px system-ui;padding:7px 4px;border:1px solid var(--line);border-radius:7px}
+.songname{min-width:0}.songname .tagText{color:var(--accent);font-size:12px}
+.none{text-align:center}.none p{margin-bottom:2px}.none button{color:var(--accent)}
+.organizer{width:min(490px,100%)}
+.organizer h3{display:flex;align-items:center;gap:7px;font-weight:500;font-size:15px;margin:17px 0 9px}
+.org-title{font:22px Mincho,serif;overflow-wrap:anywhere}
+.organizer .entry input{margin:0!important}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{padding:5px 11px;border-radius:18px;overflow-wrap:anywhere}
+.pills button svg{width:14px;height:14px}
+.ideas{margin-bottom:18px}.ideas button{border:0;color:var(--sub);background:var(--side);font-size:13px}
+.organizer label.member{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:7px;cursor:pointer;overflow-wrap:anywhere;color:var(--ink)}
+.member small{display:block}.member input{width:17px;height:17px;flex-shrink:0}
+@media(max-height:780px){.brand{margin-block:15px}.add{margin:9px 0}.storage{padding-block:10px}.search{margin-bottom:10px}}
+@media(max-width:390px){.toolbar button{padding-inline:5px}.toolbar button svg{width:16px}.artist{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.veil:has(.organizer){z-index:20}
