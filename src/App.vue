@@ -167,7 +167,7 @@ function drag(e:PointerEvent){
 <div class="app" :class="['t'+prefs.theme,{focus,drawer}]" :style="density">
 <div v-if="drawer" class="shade" @click="drawer=false"></div>
 <aside>
-<div class="brand"><img src="/leaf.svg" width="36">歌笺 <small>歌词手帖</small><button class="mobile" @click="drawer=false"><X/></button></div>
+<div class="brand"><img src="/clef-192.png" width="36" height="36" alt="" style="border-radius:23%">歌笺 <small>歌词手帖</small><button class="mobile" @click="drawer=false"><X/></button></div>
 <label class="search"><Search/><input type="search" v-model="q" aria-label="搜索歌名、歌手或歌词" placeholder="歌名、歌手、歌词或假名" @keydown.enter="!$event.isComposing&&visible.length&&select(visible[0].id,visible[0].index)"></label>
 <button class="nav" :class="{active:!liked}" @click="liked=false"><BookOpen/>我的曲库<i/>{{songs.length}}</button>
 <button class="nav" :class="{active:liked}" @click="liked=true"><Heart/>我的收藏<i/>{{songs.filter(x=>x.fav).length}}</button>
@@ -223,4 +223,5 @@ function drag(e:PointerEvent){
 <div class="toast" role="status" v-if="failure||notice">{{failure||notice}}</div>
 </div>
 </template>
+
 

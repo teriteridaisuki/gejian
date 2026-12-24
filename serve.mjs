@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('./dist/',import.meta.url))
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff':'font/woff'}
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff':'font/woff','.png':'image/png','.webmanifest':'application/manifest+json'}
 const url='http://127.0.0.1:43178/'
 http.createServer((req,res)=>{
  try{
@@ -15,3 +15,4 @@ http.createServer((req,res)=>{
  fs.createReadStream(file).pipe(res)
  }catch{res.writeHead(404);res.end()}
 }).listen(43178,'127.0.0.1',()=>console.log(url))
+
