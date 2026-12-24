@@ -5,6 +5,7 @@ import {parse,encode,checkBackup,type Song} from './lyrics'
 import {seeds} from './samples'
 import {save,load,download} from './storage'
 import Verse from './Verse.vue'
+import {indexSong,findSong,normalize} from './search'
 import Editor from './Editor.vue'
 const defaults=()=>({theme:0,on:[true,true,true,true],size:0,gap:0,space:true})
 const prefs=ref(defaults()),songs=ref<Song[]>([]),id=ref(''),q=ref(''),liked=ref(false),panel=ref(''),drawer=ref(false),focus=ref(false),busy=ref(false),ready=ref(false),notice=ref(''),failure=ref('')
@@ -13,7 +14,15 @@ const themes=['暖白横线纸','薄荷点阵纸','深蓝方格纸']
 const labels=['原文','假名','罗马音','中文']
 const items=computed(()=>songs.value.map(s=>({...s,...parse(s.txt)})))
 const current=computed(()=>items.value.find(s=>s.id===id.value))
-const visible=computed(()=>items.value.filter(s=>(!liked.value||s.fav)&&(s.title+' '+s.artist).toLowerCase().includes(q.value.trim().toLowerCase())))
+const indexed=computed(()=>items.value.map(song=>({song,search:indexSong(song)})))
+const term=computed(()=>normalize(q.value))
+const visible=computed(()=>indexed.value.flatMap(({song,search})=>{
+ if(liked.value&&!song.fav)return []
+ const hit=findSong(search,term.value)
+ return hit?[{...song,...hit}]:[]
+}))
+const matchLine=ref(-1)
+watch(q,()=>matchLine.value=-1)
 const density=computed(()=>{let p=prefs.value;return {'--offset':(p.size+Math.max(0,4-p.on.filter(Boolean).length))+'px','--gap':(p.gap+6)+'px'}})
 let timer:number
 function say(s:string){notice.value=s;clearTimeout(timer);timer=window.setTimeout(()=>notice.value='',4200)}
@@ -48,7 +57,15 @@ watch(prefs,()=>{
  nextTick(()=>{if(el&&first)el.scrollTop=first.offsetTop-dy})
  persist()
 },{deep:true})
-function select(key:string){id.value=key;drawer.value=false;panel.value='';nextTick(()=>reader.value?.scrollTo(0,0));persist()}
+function select(key:string,index=-1){
+ id.value=key;drawer.value=false;panel.value='';matchLine.value=index
+ nextTick(()=>{
+  const el=reader.value
+  const row=el?.querySelector<HTMLElement>('.line.hit')
+  if(el)el.scrollTop=row?row.offsetTop-(el.clientHeight-row.offsetHeight)/2:0
+ })
+ persist()
+}
 function star(key:string){const s=songs.value.find(x=>x.id===key)!;s.fav=!s.fav;persist()}
 function toggle(key:string){panel.value=panel.value===key?'':key}
 function start(edit=false){origin.value=edit?id.value:'';editSong.value=edit?current.value!.txt:'';panel.value='editor';drawer.value=false}
@@ -142,12 +159,12 @@ function drag(e:PointerEvent){
 <div v-if="drawer" class="shade" @click="drawer=false"></div>
 <aside>
 <div class="brand"><img src="/leaf.svg" width="36">歌笺 <small>歌词手帖</small><button class="mobile" @click="drawer=false"><X/></button></div>
-<label class="search"><Search/><input v-model="q" placeholder="搜索歌名或歌手"></label>
+<label class="search"><Search/><input type="search" v-model="q" aria-label="搜索歌名、歌手或歌词" placeholder="歌名、歌手、歌词或假名" @keydown.enter="!$event.isComposing&&visible.length&&select(visible[0].id,visible[0].index)"></label>
 <button class="nav" :class="{active:!liked}" @click="liked=false"><BookOpen/>我的曲库<i/>{{songs.length}}</button>
 <button class="nav" :class="{active:liked}" @click="liked=true"><Heart/>我的收藏<i/>{{songs.filter(x=>x.fav).length}}</button>
 <div class="caption">{{liked?'我的收藏':'本地歌曲'}}<i/><button title="导入歌词" aria-label="导入歌词" @click="start()"><Plus/></button></div>
 <div class="list">
-<button v-for="(s,i) in visible" :key="s.id" :class="['song',{chosen:s.id===id}]" @click="select(s.id)"><span class="num">{{String(i+1).padStart(2,'0')}}</span><span class="songname">{{s.title}}<small>{{s.artist||'未填歌手'}}</small></span><i/><Heart v-if="s.fav" class="heart" :size="14"/></button>
+<button v-for="(s,i) in visible" :key="s.id" :class="['song',{chosen:s.id===id}]" @click="select(s.id,s.index)"><span class="num">{{String(i+1).padStart(2,'0')}}</span><span class="songname">{{s.title}}<small>{{s.artist||'未填歌手'}}</small><small class="snippet" v-if="s.snippet">{{s.snippet}}</small></span><i/><Heart v-if="s.fav" class="heart" :size="14"/></button>
 <p v-if="!visible.length">{{q?'没有匹配的歌曲':liked?'点击爱心收藏歌曲':'导入第一首歌词'}}</p></div>
 <button class="primary add" @click="start()"><Plus/>导入歌词</button>
 <button class="nav storage" @click="panel='store';drawer=false"><FolderOpen/>曲库管理<i/><Ellipsis/></button>
@@ -170,7 +187,7 @@ function drag(e:PointerEvent){
 <div class="paper" ref="reader" @pointerdown="drag" @click="panel==='more'&&(panel='')" tabindex="0">
 <div v-if="!prefs.on.some(Boolean)" class="empty">请选择要显示的内容<button @click="prefs.on[0]=true">显示原文</button></div>
 <div v-else-if="!prefs.on[0]&&!prefs.on[1]&&!(prefs.on[2]&&current.lines.some(l=>l.words.some(w=>w.rom)))&&!(prefs.on[3]&&current.lines.some(l=>l.zh))" class="empty">该内容尚未填写<button @click="start(true)">编辑歌词</button></div>
-<template v-else><div class="line" v-for="(line,i) in current.lines" :key="i"><Verse :line="line" :on="prefs.on" :space="prefs.space"/></div></template>
+<template v-else><div class="line" :class="{hit:i===matchLine}" v-for="(line,i) in current.lines" :key="i"><Verse :line="line" :on="prefs.on" :space="prefs.space"/></div></template>
 </div>
 </template>
 <div v-else class="empty"><Music2/>{{ready?'曲库里还没有歌曲':'打开曲库中…'}}<button class="primary" @click="start()">导入歌词</button></div>

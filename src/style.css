@@ -89,3 +89,6 @@ aside{display:none}.drawer aside{display:flex;position:fixed;inset:0 auto 0 0;wi
 .body input,textarea{font-size:16px}
 }
 @media(pointer:coarse){.body .desktop{display:none}}
+.search input{padding-right:0}
+.songname .snippet{color:var(--accent);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.line.hit{background:color-mix(in srgb,var(--tint) 66%,transparent);box-shadow:inset 3px 0 var(--accent)}
