@@ -4,11 +4,29 @@
 
 # 歌笺 · 日文歌词阅读本
 
-[打开歌笺](https://gejian-jp-01a2a801.aceruri.chatgpt.site/) · [导入示例](#导入第一首歌) · [备份与换设备](#备份与换设备) · [本地运行](#本地运行)
+[在线体验](https://gejian-jp-01a2a801.aceruri.chatgpt.site/) · [下载最新版](https://github.com/teriteridaisuki/gejian/releases/latest) · [导入示例](#导入第一首歌) · [备份与换设备](#备份与换设备)
 
 歌笺把假名排在对应的汉字上方，把罗马音排在每个词下方，中文译文紧跟原句。第一次读可以打开全部四层，熟悉后逐层关掉，留一页带注音的日文。
 
-电脑和手机都能直接打开网页版，无需登录。阅读、编辑和搜索都在浏览器里完成，无需 AI 服务。
+## 两种使用方式
+
+从 [Releases](https://github.com/teriteridaisuki/gejian/releases/latest) 的 **Assets** 里任选一个 ZIP，无需下载源码或自行编译。
+
+### 方式一 · 在电脑上使用
+
+1. 安装 [Node.js](https://nodejs.org/zh-cn/download)（推荐 24 版），下载并解压 [gejian-local.zip](https://github.com/teriteridaisuki/gejian/releases/latest/download/gejian-local.zip)。
+2. **Windows** 双击 `启动歌笺.cmd`。**macOS / Linux** 在解压目录打开终端，运行 `node serve.mjs`。
+3. 用浏览器打开 [本机歌笺](http://127.0.0.1:43178/)。使用期间保留服务窗口，关闭即可停止服务。
+
+### 方式二 · 部署成网站
+
+以 [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/direct-upload/) 为例，只需部署一次，手机、平板和电脑就能用浏览器访问同一个网址。
+
+1. 下载 [gejian-web.zip](https://github.com/teriteridaisuki/gejian/releases/latest/download/gejian-web.zip)，**无需解压**。
+2. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，进入 **Workers & Pages → Create application**，在 Pages 区域点 **Get started → Drag and drop your files**。
+3. 填写站点名，拖入 ZIP，点 **Save and Deploy**。把生成的 `pages.dev` 网址发给朋友即可，访客无需安装应用或登录 ChatGPT。
+
+> 网站包中的内置歌曲会随网站公开。个人导入的歌词保存在各自的浏览器里，跨设备迁移请用 [JSON 备份](#备份与换设备)。
 
 ## 阅读与查找
 
@@ -62,7 +80,7 @@
 
 恢复时按歌曲编号判断重复。同名、同歌手的不同版本只要编号不同，就能同时保留。遇到相同编号，可以选择覆盖或跳过。恢复只修改浏览器里的副本。
 
-## 本地运行
+## 从源码开发
 
 项目使用 Vue 3、TypeScript 和 Vite。以下命令在 Node.js 24 和 npm 环境下验证过。
 
