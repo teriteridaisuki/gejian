@@ -1,6 +1,5 @@
 import type {Song} from './lyrics'
 export const defaultLists=['歌单一','歌单二','歌单三']
-export const suggestions=['雨天循环','夜晚散步','耳机限定','治愈系','失恋也要唱','开口就跪','副歌上头','动画回忆','V 家','想学会','练习中','已拿下']
 export function names(input:unknown):string[]{
  if(input===undefined)return []
  if(!Array.isArray(input)||input.some(s=>typeof s!=='string'||!s.trim()))throw Error('歌单或标签格式错误')

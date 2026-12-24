@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import {ref,computed} from 'vue'
 import {X,Check,Plus,Trash2,ListMusic,Tag} from 'lucide-vue-next'
-import {details,splitTags,suggestions} from './groups'
+import {details,splitTags} from './groups'
 import type {Song,Doc} from './lyrics'
 const props=defineProps<{song?:Song&Doc,items:(Song&Doc)[],groups:string[],editing:string,tags:string[]}>()
 const emit=defineEmits<{close:[],edit:[data:ReturnType<typeof details>,created:string[]],group:[name:string,selected:string[]]}>()
 const data=ref(details(props.song)),input=ref(''),name=ref(props.editing),error=ref(''),created=ref<string[]>([]),query=ref('')
 const selected=ref(props.items.filter(s=>s.lists?.includes(props.editing)).map(s=>s.id))
 const choices=computed(()=>props.items.filter(s=>(s.title+' '+s.artist).toLowerCase().includes(query.value.toLowerCase().trim())))
-const options=computed(()=>[...new Set([...props.tags,...suggestions])].filter(t=>!data.value.tags.includes(t)))
+const options=computed(()=>props.tags.filter(t=>!data.value.tags.includes(t)))
 function toggle(a:string[],s:string){const i=a.indexOf(s);if(i<0)a.push(s);else a.splice(i,1)}
 function addTags(){
  for(const t of splitTags(input.value))if(!data.value.tags.includes(t))data.value.tags.push(t)

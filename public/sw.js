@@ -1,4 +1,4 @@
-const cacheName='gejian-v5-playlists'
+const cacheName='gejian-v6-custom-tags'
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const c=await caches.open(cacheName)
  const res=await fetch('/',{cache:'reload'})
