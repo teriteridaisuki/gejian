@@ -4,6 +4,22 @@ const db=new Promise<IDBDatabase>((ok,no)=>{
  req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)
 })
 let revision=0
+// Handles stay in this browser and are never included in exported backups.
+export async function directoryId(dir:FileSystemDirectoryHandle){
+ const database=await db
+ const req=database.transaction('library').objectStore('library').get('directories')
+ const records=await new Promise<{id:string,handle:FileSystemDirectoryHandle}[]>((ok,no)=>{
+  req.onsuccess=()=>ok(req.result??[]);req.onerror=()=>no(req.error)
+ })
+ for(const record of records){
+  if(await dir.isSameEntry(record.handle))return record.id
+ }
+ const id=crypto.randomUUID()
+ const tx=database.transaction('library','readwrite')
+ tx.objectStore('library').put([...records,{id,handle:dir}],'directories')
+ await new Promise<void>((ok,no)=>{tx.oncomplete=()=>ok();tx.onabort=()=>no(tx.error)})
+ return id
+}
 export async function load(){
  const r=(await db).transaction('library').objectStore('library').get('state')
  return new Promise<string|undefined>((ok,no)=>{r.onsuccess=()=>{revision=r.result?.rev||0;ok(r.result?.data)};r.onerror=()=>no(r.error)})

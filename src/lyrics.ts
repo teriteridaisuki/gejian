@@ -61,7 +61,7 @@ export const plain=(s:string)=>s.split(/\r\n?|\n/).map(esc).join('\n')
 export const example='[歌名] 窓辺の朝\n[歌手] 朝凪\n\n{今日|きょう}[kyou]/も[mo]/{空|そら}[sora]/が[ga]/{青|あお}い[aoi]\n> 今天的天空依然湛蓝'
 export const guidance='请将我提供的日文文本整理为 UTF-8 歌词模板，仅输出纯文本。保留原句和段落。用 / 分词，{原字|假名} 只标注对应汉字，送假名放在括号外。每个词末用 [罗马音] 标整词读音。中文翻译紧跟原句另起一行，以 > 开头。未知读音留空并省略相应括号，不能猜测特殊读法。原文中的格式符用反斜杠转义。自查每个词和括号，勿附加解释。示例：\n'+example
 import {names} from './groups'
-export type Song={id:string,txt:string,fav:boolean,album?:string,tags?:string[],lists?:string[]}
+export type Song={id:string,txt:string,fav:boolean,album?:string,tags?:string[],lists?:string[],disk?:{dir:string,name:string}}
 export function checkBackup(raw:string){
  const x=JSON.parse(raw)
  if(x?.version!==1||!Array.isArray(x.songs)||!x.settings||typeof x.settings!=='object')throw Error('备份格式或版本不支持')
@@ -70,6 +70,10 @@ export function checkBackup(raw:string){
  if(!s||typeof s.txt!=='string'||typeof s.id!=='string'||!s.id||ids.has(s.id)||typeof s.fav!=='boolean'||!parse(s.txt).title)throw Error('歌曲数据不完整或编号重复')
  if(s.album!==undefined&&typeof s.album!=='string')throw Error('专辑格式错误')
  const out:Song={id:s.id,txt:s.txt,fav:s.fav}
+ if(s.disk!==undefined){
+  if(!s.disk||typeof s.disk.dir!=='string'||typeof s.disk.name!=='string'||!s.disk.dir||!s.disk.name)throw Error('文件关联格式错误')
+  out.disk={dir:s.disk.dir,name:s.disk.name}
+ }
  if(s.album!==undefined)out.album=s.album.trim()
  if(s.tags!==undefined)out.tags=names(s.tags)
  if(s.lists!==undefined)out.lists=names(s.lists)

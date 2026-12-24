@@ -22,6 +22,6 @@ it('skips unchanged files',async()=>{
  const id=song.id,revision=await digest(example)
  const fetch=vi.fn(async()=>Response.json([{id,slug:'test',revision}]))
  vi.stubGlobal('fetch',fetch)
- try{expect(await fetchChanges({[id]:revision})).toEqual([]);expect(fetch).toHaveBeenCalledTimes(1)}
+ try{expect(await fetchChanges({[id]:revision})).toEqual({changes:[],failed:0});expect(fetch).toHaveBeenCalledTimes(1)}
  finally{vi.unstubAllGlobals()}
 })

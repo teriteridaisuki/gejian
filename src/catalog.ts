@@ -20,17 +20,20 @@ async function request(url:string){
 export async function fetchChanges(seen:Versions){
  const index:Entry[]=await (await request('/catalog/index.json')).json()
  if(!Array.isArray(index)||new Set(index.map(e=>e.id)).size!==index.length)throw Error('曲库清单异常')
- const result=[]
+ const changes=[]
+ let failed=0
  for(const entry of index){
+  try{
   const {id,slug,revision}=entry
   if(!/^library-[a-z0-9_-]+$/.test(id)||!/^[a-z0-9_-]+$/.test(slug)||!/^\w{64}$/.test(revision))throw Error('曲库条目异常')
   if(seen[id]===revision)continue
   const raw=await (await request('/catalog/'+slug+'.txt?v='+revision)).text()
   const doc=parse(raw),txt=encode(doc)
   if(!doc.title||await digest(txt)!==revision)throw Error('曲库内容与清单不同')
-  result.push({id,revision,txt})
+  changes.push({id,revision,txt})
+  }catch{failed++}
  }
- return result
+ return {changes,failed}
 }
 export async function mergeCatalog(existing:Song[],seen:Versions,changes:{id:string,revision:string,txt:string}[]){
  const result=[...existing],versions={...seen}
@@ -42,15 +45,11 @@ export async function mergeCatalog(existing:Song[],seen:Versions,changes:{id:str
   if(at>=0){
    const current=result[at]
    if(encode(parse(current.txt))===txt)continue
-   if(old&&await digest(encode(parse(current.txt)))===old){
+   if(!current.disk&&old&&await digest(encode(parse(current.txt)))===old){
     result[at]={...current,txt};updated++
    }else protectedCount++
   }else if(!old){
-   const doc=parse(txt)
-   const same=result.some(s=>{
-    const d=parse(s.txt)
-    return d.title===doc.title&&d.artist.split('·')[0].trim()===doc.artist.split('·')[0].trim()
-   })
+   const same=result.some(s=>!s.id.startsWith('library-')&&encode(parse(s.txt))===txt)
    if(!same){result.push({id,txt,fav:false});added++}
   }
  }

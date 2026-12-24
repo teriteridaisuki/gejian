@@ -3,7 +3,8 @@ import {computed,ref,watch,nextTick,onMounted} from 'vue'
 import {BookOpen,Heart,Search,Plus,FolderOpen,Settings2,Maximize2,Minimize2,ChevronLeft,Check,X,Pencil,Download,Trash2,Archive,Upload,RefreshCw,Music2,Ellipsis,ChevronDown,Menu} from 'lucide-vue-next'
 import {parse,encode,checkBackup,type Song} from './lyrics'
 import {upgradeLibrary} from './samples'
-import {save,load,download} from './storage'
+import {save,load,download,directoryId} from './storage'
+import {diskMatches,diskText,readUtf8,restoreSongs,type DiskEntry} from './library'
 import Verse from './Verse.vue'
 import {indexSong,findSong,normalize} from './search'
 import Editor from './Editor.vue'
@@ -53,26 +54,29 @@ function persist(){
  return queue
 }
 async function checkUpdates(manual=false){
- if(checking.value)return
+ if(checking.value||busy.value||!ready.value)return
  checking.value=true
  try{
-  const changes=await fetchChanges(versions)
-  if(!changes.length){if(manual)say('已是最新曲库');return}
+  const {changes,failed}=await fetchChanges(versions)
+  const warning=failed?'有 '+failed+' 首更新失败，可稍后重试':''
+  if(!changes.length){if(manual||failed)say(warning||'已是最新曲库');return}
   const before=snapshot()
   const result=await mergeCatalog(songs.value,versions,changes)
-  if(snapshot()!==before||panel.value==='editor'){if(manual)say('编辑完成后请再检查更新');return}
+  if(busy.value||snapshot()!==before||panel.value==='editor'){if(manual)say('编辑完成后请再检查更新');return}
   versions=result.versions
   songs.value=result.songs
   if(!current.value)id.value=songs.value[0]?.id||''
   await persist()
-  if(manual||result.protectedCount)say('新增 '+result.added+' 首，更新 '+result.updated+' 首，保留个人修改 '+result.protectedCount+' 首')
+  if(manual||result.protectedCount||failed)say('新增 '+result.added+' 首，更新 '+result.updated+' 首，保留个人修改 '+result.protectedCount+' 首'+(warning?'。'+warning:''))
  }catch{
   if(manual||!songs.value.length)say('未能更新，请联网后在曲库管理中重试')
  }finally{checking.value=false}
 }
+let damaged:string|undefined
 onMounted(async()=>{
  try{
  const raw=await load()
+ damaged=raw
  const stored=raw?JSON.parse(raw):null
  const upgrade=!stored?.catalogVersion
  versions=stored?.versions??(stored?.catalogVersion===1?{...firstRelease}:{})
@@ -83,6 +87,7 @@ onMounted(async()=>{
  if(b){prefs.value=readPrefs(b.settings);id.value=stored.current}
  if(!current.value)id.value=songs.value[0]?.id||''
  ready.value=true
+ damaged=undefined
  if(upgrade)await persist()
  await checkUpdates()
  }catch{failure.value='本机曲库无法读取，请检查浏览器存储权限后刷新'}
@@ -132,53 +137,70 @@ function exportSong(){const s=current.value!;download(filename([s.artist,s.title
 function backup(){download('歌笺-'+new Date().toISOString().slice(0,10)+'.json',snapshot());say('已生成本机曲库备份')}
 function replace(s:Song){const i=songs.value.findIndex(v=>v.id===s.id);if(i<0)songs.value.unshift(s);else songs.value[i]=s}
 async function restore(e:Event){
- const el=e.target as HTMLInputElement,f=el.files?.[0];el.value='';if(!f)return
+ const el=e.target as HTMLInputElement,f=el.files?.[0];el.value='';if(!f||busy.value)return
+ busy.value=true
  try{
- const b=checkBackup(await f.text()),p=readPrefs(b.settings)
- const matches=b.songs.map(s=>{const d=parse(s.txt);return items.value.find(x=>x.id===s.id)||items.value.find(x=>x.title===d.title&&x.artist===d.artist)})
- const count=matches.filter(Boolean).length
- if(!confirm('新增 '+(matches.length-count)+' 首，重复 '+count+' 首。将恢复阅读设置并先下载现有备份。继续？'))return
- const overwrite=count&&confirm('确定：用备份覆盖重复曲目的本地副本。取消：跳过重复曲目。不会改写磁盘原件。')
- backup()
- b.songs.forEach((s,i)=>{const m=matches[i];if(m&&!overwrite)return
- if(m)handles.delete(m.id)
- replace({...s,...(m&&!b.groups?details(m):{}),id:m?.id||s.id})})
- const keep=groups.value.filter(n=>!defaultLists.includes(n)||!b.groups||b.groups.includes(n))
- groups.value=mergeGroups(keep,b.groups??[],songs.value)
- prefs.value=p;browse();select(current.value?.id||songs.value[0]?.id||'');await persist();say('已恢复到本机曲库')
- }catch(e){alert(String(e))}
+ if(!ready.value&&damaged===undefined)throw Error('本机存储尚不可用，请检查浏览器存储权限并刷新')
+ const b=checkBackup(await readUtf8(f)),p=readPrefs(b.settings)
+ const base=ready.value?songs.value:[]
+ const existing=new Set(base.map(s=>s.id))
+ const count=b.songs.filter(s=>existing.has(s.id)).length
+ if(!confirm('新增 '+(b.songs.length-count)+' 首，相同编号 '+count+' 首。同名不同编号会分别保留。将恢复阅读设置并先下载现有数据。继续？'))return
+ const overwrite=count>0&&confirm('确定：用备份覆盖相同编号的歌曲。取消：跳过相同编号。不会改写磁盘原件。')
+ if(ready.value)backup()
+ else download('歌笺-恢复前原始数据.json',damaged!)
+ const next=restoreSongs(base,b.songs,overwrite,!b.groups)
+ const keep=ready.value?groups.value.filter(n=>!defaultLists.includes(n)||!b.groups||b.groups.includes(n)):[]
+ const lists=mergeGroups(keep,b.groups??defaultLists,next)
+ const currentId=next.find(s=>s.id===id.value)?.id??next[0]?.id??''
+ const nextVersions=ready.value?versions:{}
+ // Publish the staged state only after IndexedDB commits, even in recovery mode.
+ await queue.catch(()=>{})
+ await save(JSON.stringify({version:1,catalogVersion:2,versions:nextVersions,songs:next,groups:lists,settings:p,current:currentId}))
+ if(overwrite)for(const song of b.songs)handles.delete(song.id)
+ songs.value=next;groups.value=lists;id.value=currentId;versions=nextVersions
+ ready.value=true;damaged=undefined;failure.value=''
+ prefs.value=p;browse();panel.value='';matchLine.value=-1
+ if(reader.value)reader.value.scrollTop=0
+ say('已恢复到本机曲库')
+ }catch(e){alert('恢复未完成。'+String(e))}finally{busy.value=false}
 }
-const handles=new Map<string,{file:any,raw:string}>()
-let folder:any
+const handles=new Map<string,{file:FileSystemFileHandle,raw:string}>()
+let folder:any,dir=''
 const folderName=ref(''),canFolder='showDirectoryPicker' in window
 async function scan(pick=false){
- if(busy.value)return
+ if(busy.value||!ready.value)return
  busy.value=true
  try{
  if(pick||!folder){
- const next=await (window as any).showDirectoryPicker({mode:'readwrite'})
- if(folder&&!await next.isSameEntry(folder))handles.clear()
- folder=next;folderName.value=folder.name}
- const errors:string[]=[],seen=new Set<string>();let count=0
- for await(const f of folder.values()){
- if(f.kind!=='file'||!f.name.toLowerCase().endsWith('.txt'))continue
- try{
- const raw=await (await f.getFile()).text(),d=parse(raw);d.title ||= f.name.slice(0,-4)
- const key='disk:'+encodeURIComponent(folder.name)+'/'+encodeURIComponent(f.name)
- const old=songs.value.find(x=>x.id===key)
- const same=!old?songs.value.find(x=>!x.id.startsWith('disk:')&&x.txt.trim()===encode(d)):undefined
- if(old&&!handles.has(key)&&old.txt!==encode(d)&&!confirm(f.name+' 与本机副本不同。要用磁盘版本替换副本吗？'))continue
- if(same){
-  if(id.value===same.id)id.value=key
-  songs.value=songs.value.filter(x=>x.id!==same.id)
+  const next=await (window as any).showDirectoryPicker({mode:'readwrite'})
+  const token=await directoryId(next)
+  if(dir!==token)handles.clear()
+  dir=token;folder=next;folderName.value=folder.name
  }
- replace({id:key,txt:encode(d),fav:old?.fav??same?.fav??false,...details(old??same)})
- handles.set(key,{file:f,raw});seen.add(key);count++
- }catch(e){errors.push(f.name+' '+String(e))}
+ const errors:string[]=[],files:(DiskEntry&{file:FileSystemFileHandle})[]=[]
+ for await(const file of folder.values()){
+  if(file.kind!=='file'||!file.name.toLowerCase().endsWith('.txt'))continue
+  try{
+   const raw=await readUtf8(await file.getFile())
+   files.push({file,name:file.name,raw,txt:diskText(file.name,raw)})
+  }catch(e){errors.push(file.name+' '+String(e))}
  }
- for(const k of handles.keys())if(!seen.has(k)){handles.delete(k);if(!errors.length)songs.value=songs.value.filter(s=>s.id!==k)}
- if(!current.value)id.value=songs.value[0]?.id||''
- if(count&&!seen.has(id.value))id.value=Array.from(seen)[0];browse();panel.value='';await persist();say('已读取 '+count+' 个 TXT 文件')
+ const matches=diskMatches(songs.value,dir,folder.name,files)
+ const links=new Map(handles)
+ handles.clear()
+ let first=''
+ for(const {name,file,raw,txt} of files){
+  const old=matches.get(name)
+  const same=old??songs.value.find(x=>x.id.startsWith('library-')&&!x.disk&&x.txt===txt)
+  const key=same?.id??'disk:'+crypto.randomUUID()
+  if(old&&!links.has(key)&&old.txt!==txt&&!confirm(name+' 与本机副本不同。要用磁盘版本替换副本吗？'))continue
+  replace({id:key,txt,disk:{dir,name},fav:same?.fav??false,...details(same)})
+  handles.set(key,{file,raw});first ||= key
+ }
+ // A missing file might have been moved or renamed. Keep its local copy detached.
+ if(!current.value||!handles.has(id.value))id.value=first||current.value?.id||songs.value[0]?.id||''
+ browse();panel.value='';await persist();say('已读取 '+handles.size+' 个 TXT 文件')
  if(errors.length)alert('以下文件未导入，原件未改动：\n'+errors.join('\n'))
  }catch(e:any){if(e.name!=='AbortError')alert(String(e))}finally{busy.value=false}
 }
@@ -188,20 +210,23 @@ async function commit(txt:string,copy:boolean){
  let key=copy?'':origin.value
  const s=parse(txt),source=handles.get(key)
  if(source){
- if(await (await source.file.getFile()).text()!==source.raw)throw Error('文件已在外部修改，请另存副本或重新扫描')
+ if(await readUtf8(await source.file.getFile())!==source.raw)throw Error('文件已在外部修改，请另存副本或重新扫描')
  const stream=await source.file.createWritable();await stream.write(txt);await stream.close();source.raw=txt
  }else if(!key&&folder&&!copy&&confirm('将新歌保存到已连接的曲库文件夹？取消则仅存到浏览器。')){
  const name=filename([s.artist,s.title].filter(Boolean).join(' - '))
  for await(const f of folder.values())if(f.name.toLowerCase()===name.toLowerCase())throw Error('文件已存在，请更改歌名或选择仅保存本地副本')
+ if(songs.value.some(x=>x.disk?.dir===dir&&x.disk.name===name))throw Error('本机仍有此文件的副本，请换名或仅保存到浏览器')
  const file=await folder.getFileHandle(name,{create:true})
  const stream=await file.createWritable();await stream.write(txt);await stream.close()
- key='disk:'+encodeURIComponent(folder.name)+'/'+encodeURIComponent(name);handles.set(key,{file,raw:txt})
+ key='disk:'+crypto.randomUUID();handles.set(key,{file,raw:txt})
  }
  key ||= crypto.randomUUID()
  const previous=songs.value.find(x=>x.id===origin.value)
  const meta=details(previous)
  if(!previous&&playlist.value)meta.lists.push(playlist.value)
- replace({id:key,txt,fav:!copy&&!!previous?.fav,...meta})
+ const link=handles.get(key)
+ const disk=link?{dir,name:link.file.name}:copy?undefined:previous?.disk
+ replace({id:key,txt,disk,fav:!copy&&!!previous?.fav,...meta})
  browse();id.value=key;await persist();panel.value='';reader.value?.scrollTo(0,0);say(handles.has(key)?'已写入 TXT 文件':'已保存到浏览器，未修改外部文件')
  }catch(e){alert('保存未完成，草稿保留。'+String(e))}finally{busy.value=false}
 }
@@ -209,7 +234,7 @@ async function remove(disk=false){
  const s=current.value!,link=handles.get(s.id)
  if(!confirm(disk?'永久删除磁盘文件 '+link?.file.name+'？':'从本机曲库移除「'+s.title+'」？磁盘文件会保留。'))return
  try{if(disk&&link){
- if(await (await link.file.getFile()).text()!==link.raw)throw Error('文件内容已变化，请重新扫描')
+ if(await readUtf8(await link.file.getFile())!==link.raw)throw Error('文件内容已变化，请重新扫描')
  await folder.removeEntry(link.file.name)}
  handles.delete(s.id);songs.value=songs.value.filter(x=>x.id!==s.id);select(songs.value[0]?.id||'')
  }catch(e){alert(String(e))}
@@ -285,8 +310,8 @@ function drag(e:PointerEvent){
 </div>
 <div class="body" v-else>
 <h3>内置曲库</h3><p>打开时自动检查更新。只获取新增和修订的歌曲，保留个人修改和分类。</p>
-<button :disabled="checking" @click="checkUpdates(true)"><RefreshCw/>{{checking?'正在检查…':'检查曲库更新'}}</button>
-<template v-if="canFolder"><h3>本地文件夹</h3><p>连接后可直接读写 TXT。重新打开页面后需重新连接，未连接时编辑仅保存到浏览器。</p>
+<button :disabled="checking||busy||!ready" @click="checkUpdates(true)"><RefreshCw/>{{checking?'正在检查…':'检查曲库更新'}}</button>
+<template v-if="canFolder&&ready"><h3>本地文件夹</h3><p>连接后可读写 UTF-8 TXT。文件移走后保留本机副本。重新打开页面后需重新连接，未连接时编辑仅保存到浏览器。</p>
 <div class="flex"><button :disabled="busy" @click="scan(true)"><FolderOpen/>{{folderName||'选择文件夹'}}</button><button v-if="folderName" @click="scan()"><RefreshCw/>刷新曲库</button></div></template>
 <h3>曲库备份</h3><p>包含本机歌曲、歌单、标签、专辑、收藏和阅读设置。分类信息仅保存在本机和 JSON 备份中，单曲 TXT 保持原格式。</p>
 <div class="flex"><button @click="backup"><Archive/>备份 JSON</button><button @click="restoreInput?.click()"><Upload/>恢复备份</button></div>

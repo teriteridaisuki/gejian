@@ -4,6 +4,7 @@ import {X,Upload,Copy,Download,Plus,Check} from 'lucide-vue-next'
 import {parse,plain,encode,encodeLine,example,guidance,type Doc,type Word} from './lyrics'
 import Verse from './Verse.vue'
 import {download} from './storage'
+import {readUtf8} from './library'
 const props=defineProps<{txt:string,busy:boolean}>()
 const emit=defineEmits<{close:[],save:[string,boolean]}>()
 const mode=ref('模板'),raw=ref(props.txt),name=ref(''),person=ref(''),editing=ref(!!props.txt)
@@ -13,7 +14,10 @@ const line=computed(()=>doc.value.lines[li.value]),word=computed(()=>line.value?
 const field=ref<HTMLInputElement>(),selection=ref<HTMLInputElement>()
 async function file(e:Event){
  const f=(e.target as HTMLInputElement).files?.[0];if(!f)return
- raw.value=await f.text();name.value=f.name.replace(/\.txt$/i,'');mode.value=/^\s*\[歌名\]/.test(raw.value)?'模板':'原文';error.value=''
+ try{
+  raw.value=await readUtf8(f);name.value=f.name.replace(/\.txt$/i,'');mode.value=/^\s*\[歌名\]/.test(raw.value)?'模板':'原文';error.value=''
+ }catch(err){error.value=String(err)}
+ finally{(e.target as HTMLInputElement).value=''}
 }
 function edit(){
  try{let d=parse(mode.value==='原文'?plain(raw.value):raw.value)
