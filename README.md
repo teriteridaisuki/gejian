@@ -63,7 +63,7 @@
 只想分享一首歌，点歌曲右上角的「…」→「导出 TXT」就好。
 
 <details>
-<summary>从源码运行和更新内置曲库</summary>
+<summary>从源码运行、打包和更新内置曲库</summary>
 
 项目使用 Vue 3、TypeScript 和 Vite。装好 Git 和 Node.js 24 后，在终端运行以下命令，打开终端显示的地址。
 
@@ -81,6 +81,8 @@ npm test
 npm run build
 node serve.mjs
 ```
+
+运行 `npm run pack` 会自动构建并生成 `gejian-web.zip` 与 `gejian-local.zip` 到 `../releases/v<版本号>/`。
 
 [src/catalog/](src/catalog/) 里的 TXT 会随网站公开。每首歌用一个固定文件名，例如 `morning-window.txt`。更新歌词后，重新构建并部署 `dist/` 里的文件。读者下次打开歌笺时会自动检查更新。
 

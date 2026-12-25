@@ -1,5 +1,6 @@
 """Optional browser test. Run with Python Playwright against node serve.mjs."""
 import json
+import os
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -8,7 +9,7 @@ def test_recovery():
         browser = playwright.chromium.launch()
         # A fresh ephemeral context isolates all database writes from user profiles.
         page = browser.new_page(service_workers="block")
-        page.goto("http://127.0.0.1:43178/")
+        page.goto(os.environ.get("GEJIAN_URL", "http://127.0.0.1:43178/"))
         page.locator(".song").first.wait_for()
         manage = page.get_by_role("button", name="曲库管理", exact=True)
         manage.click()
@@ -20,7 +21,7 @@ def test_recovery():
             const request = indexedDB.open('gejian-library', 1)
             request.onsuccess = () => {
                 const tx = request.result.transaction('library', 'readwrite')
-                tx.objectStore('library').put({data:'invalid',rev:5},'state')
+                tx.objectStore('library').put('invalid', 'meta')
                 tx.oncomplete = () => resolve(true)
                 tx.onabort = () => reject(tx.error)
             }
